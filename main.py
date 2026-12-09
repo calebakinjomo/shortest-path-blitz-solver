@@ -6,6 +6,7 @@ Dijkstra (heapq) once per distinct source, stopping as soon as every target
 of that source is settled. Exact integer arithmetic throughout.
 """
 import os
+from collections import deque
 from heapq import heappush, heappop
 
 INF = 1 << 62
@@ -28,11 +29,14 @@ def main():
     # shorten a path) and keeping every other edge as-is.
     adj = [[] for _ in range(n)]
     idx = 3
+    maxw = 0
     for _ in range(m):
         u = nums[idx]
         v = nums[idx + 1]
         w = nums[idx + 2]
         idx += 3
+        if w > maxw:
+            maxw = w
         if u != v:
             adj[u].append((v, w))
 
@@ -64,6 +68,7 @@ def main():
         push = heappush
         pop = heappop
         run = 0
+        dial = maxw <= 2
         for src, targets in by_src.items():
             run += 1
             remaining = len(targets)
@@ -72,25 +77,58 @@ def main():
                 tqs[t] = lst
             touched = [src]
             dist[src] = 0
-            heap = [(0, src)]
-            while heap:
-                du, u = pop(heap)
-                if du != dist[u]:
-                    continue
-                if tstamp[u] == run:
-                    for qi in tqs[u]:
-                        ans[qi] = du
-                    remaining -= 1
+            if dial:
+                # Circular Dial buckets: weights in [0, 2], so unsettled
+                # distances always span a window of <= 3 values; O(1)
+                # deque ops replace the heap on this shape.
+                buckets = [deque(), deque(), deque()]
+                buckets[0].append(src)
+                du = 0
+                while True:
+                    b = buckets[du % 3]
+                    while b:
+                        u = b.popleft()
+                        if dist[u] != du:
+                            continue
+                        if tstamp[u] == run:
+                            for qi in tqs[u]:
+                                ans[qi] = du
+                            remaining -= 1
+                            if remaining == 0:
+                                break
+                        for v, w in adj[u]:
+                            nd = du + w
+                            dv = dist[v]
+                            if nd < dv:
+                                if dv == INF:
+                                    touched.append(v)
+                                dist[v] = nd
+                                buckets[nd % 3].append(v)
                     if remaining == 0:
                         break
-                for v, w in adj[u]:
-                    nd = du + w
-                    dv = dist[v]
-                    if nd < dv:
-                        if dv == INF:
-                            touched.append(v)
-                        dist[v] = nd
-                        push(heap, (nd, v))
+                    du += 1
+                    if not buckets[0] and not buckets[1] and not buckets[2]:
+                        break
+            else:
+                heap = [(0, src)]
+                while heap:
+                    du, u = pop(heap)
+                    if du != dist[u]:
+                        continue
+                    if tstamp[u] == run:
+                        for qi in tqs[u]:
+                            ans[qi] = du
+                        remaining -= 1
+                        if remaining == 0:
+                            break
+                    for v, w in adj[u]:
+                        nd = du + w
+                        dv = dist[v]
+                        if nd < dv:
+                            if dv == INF:
+                                touched.append(v)
+                            dist[v] = nd
+                            push(heap, (nd, v))
             for v in touched:
                 dist[v] = INF
 
